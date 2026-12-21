@@ -2,6 +2,18 @@
 
 SM-8 is an 8-bit computer built bottom-up in SystemVerilog, from NAND gates to a programmable CPU. It runs in simulation: no FPGA or physical hardware is required.
 
+## See it in action
+
+**[Open the live execution demo](https://smehnazcodes.github.io/SM-8-Computer/)** and press **Play**. The browser replays a real SystemVerilog simulation of the [countdown program](hdl/programs/countdown.asm): the CPU loads A with 3, subtracts 1 each time through the loop, branches when the result reaches zero, and halts. Use the slider or **Next** to inspect one rising clock edge at a time.
+
+**Cycle 16 — the first subtraction.** A changes from `03` to `02`. The zero flag is still clear, so the program will loop again.
+
+![SM-8 at cycle 16, with A at 02, B at 01, and the zero flag clear](docs/countdown-running.png)
+
+**Cycle 61 — the CPU stops.** A has reached `00`, the zero flag is set, and the instruction register holds the HALT opcode (`FF`).
+
+![SM-8 halted at cycle 61, with A at 00 and the zero flag set](docs/countdown-halted.png)
+
 ## Run it
 
 1. Install Python 3.10+ and [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build/releases). The suite provides Icarus Verilog, GTKWave, and Yosys.
