@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SM-8 Execution Viewer</title>
+    <link rel="stylesheet" href="viewer.css">
+    <script defer src="viewer.js"></script>
+</head>
+<body>
+    <main>
+        <header class="topbar">
+            <a class="brand" href="index.html">SM<span>·</span>8</a>
+            <div class="file-actions">
+                <button id="sample" type="button">Load countdown</button>
+                <label class="file-button">Open trace CSV
+                    <input id="trace-file" type="file" accept=".csv,text/csv">
+                </label>
+                <label class="file-button">Compare CSV
+                    <input id="comparison-file" type="file" accept=".csv,text/csv">
+                </label>
+            </div>
+        </header>
+
+        <section class="heading" aria-labelledby="title">
+            <div>
+                <h1 id="title">Execution viewer</h1>
+                <p id="source">countdown.asm · simulator trace</p>
+            </div>
+            <div id="status" class="status" role="status">Idle</div>
+        </section>
+        <p id="load-error" class="error" role="alert" hidden></p>
+
+        <dl class="machine-state">
+            <div><dt>Program counter</dt><dd id="pc"></dd><dd id="pc-bits" class="bits" aria-hidden="true"></dd></div>
+            <div><dt>Instruction register</dt><dd id="ir"></dd><dd id="ir-note" class="signal-note"></dd></div>
+            <div><dt>Register A</dt><dd id="a"></dd><dd id="a-bits" class="bits" aria-hidden="true"></dd></div>
+            <div><dt>Register B</dt><dd id="b"></dd><dd id="b-bits" class="bits" aria-hidden="true"></dd></div>
+            <div><dt>Zero flag</dt><dd id="z" class="flag"></dd><dd class="signal-note">Stored Z</dd></div>
+            <div><dt>Carry flag</dt><dd id="c" class="flag"></dd><dd class="signal-note">Stored C</dd></div>
+        </dl>
+
+        <section id="comparison" class="panel" aria-labelledby="comparison-title" hidden>
+            <div class="section-heading">
+                <h2 id="comparison-title">Trace comparison</h2>
+                <div class="comparison-actions">
+                    <button id="first-difference" type="button" hidden>Go to first difference</button>
+                    <button id="clear-comparison" type="button">Clear comparison</button>
+                </div>
+            </div>
+            <p id="comparison-summary" class="comparison-summary" role="status"></p>
+            <p id="comparison-detail" class="caption"></p>
+            <div id="comparison-values" class="table-scroll" hidden>
+                <table>
+                    <thead><tr><th scope="col">Signal</th><th scope="col">Reference</th><th scope="col">Comparison</th></tr></thead>
+                    <tbody id="difference-fields"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel" aria-labelledby="timeline-title">
+            <div class="section-heading">
+                <h2 id="timeline-title">Signal timeline</h2>
+                <p id="time-label"></p>
+            </div>
+            <div class="transport">
+                <div class="transport-buttons">
+                    <button type="button" id="previous">Previous</button>
+                    <button type="button" id="play" class="primary">Play</button>
+                    <button type="button" id="next">Next</button>
+                </div>
+                <label for="scrubber" id="cycle-label">Clock cycle</label>
+                <input type="range" id="scrubber" min="0" max="0" value="0" step="1">
+            </div>
+            <div class="waveform">
+                <ul aria-hidden="true"><li>Fetch valid</li><li>Zero (Z)</li><li>Carry (C)</li><li>Running</li></ul>
+                <canvas id="timeline" aria-label="Fetch valid, zero, carry, and running signal timeline">
+                    Cycle data is available in the table below.
+                </canvas>
+            </div>
+            <p class="caption">Fetch valid marks a byte arriving in the instruction register, whether it is an opcode or an operand.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="cycles-title">
+            <div class="section-heading"><h2 id="cycles-title">Nearby cycles</h2></div>
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        <th scope="col">Cycle</th><th scope="col">PC</th><th scope="col">IR</th>
+                        <th scope="col">A</th><th scope="col">B</th><th scope="col">Z</th>
+                        <th scope="col">C</th><th scope="col">Fetch</th>
+                    </tr></thead>
+                    <tbody id="cycles"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+    <script id="countdown-trace" type="text/plain">
+cycle,time_ns,pc,ir,fetch_valid,a,b,z,c,running,halted,illegal_opcode
+0,166,00,00,0,00,00,0,0,0,0,0
+1,176,00,00,0,00,00,0,0,1,0,0
+2,186,00,00,0,00,00,0,0,1,0,0
+3,196,01,10,1,00,00,0,0,1,0,0
+4,206,01,10,0,00,00,0,0,1,0,0
+5,216,01,10,0,00,00,0,0,1,0,0
+6,226,02,03,1,00,00,0,0,1,0,0
+7,236,02,03,0,03,00,0,0,1,0,0
+8,246,02,03,0,03,00,0,0,1,0,0
+9,256,03,11,1,03,00,0,0,1,0,0
+10,266,03,11,0,03,00,0,0,1,0,0
+11,276,03,11,0,03,00,0,0,1,0,0
+12,286,04,01,1,03,00,0,0,1,0,0
+13,296,04,01,0,03,01,0,0,1,0,0
+14,306,04,01,0,03,01,0,0,1,0,0
+15,316,05,21,1,03,01,0,0,1,0,0
+16,326,05,21,0,02,01,0,1,1,0,0
+17,336,05,21,0,02,01,0,1,1,0,0
+18,346,06,31,1,02,01,0,1,1,0,0
+19,356,06,31,0,02,01,0,1,1,0,0
+20,366,06,31,0,02,01,0,1,1,0,0
+21,376,07,0a,1,02,01,0,1,1,0,0
+22,386,07,0a,0,02,01,0,1,1,0,0
+23,396,07,0a,0,02,01,0,1,1,0,0
+24,406,08,32,1,02,01,0,1,1,0,0
+25,416,08,32,0,02,01,0,1,1,0,0
+26,426,08,32,0,02,01,0,1,1,0,0
+27,436,09,04,1,02,01,0,1,1,0,0
+28,446,04,04,0,02,01,0,1,1,0,0
+29,456,04,04,0,02,01,0,1,1,0,0
+30,466,05,21,1,02,01,0,1,1,0,0
+31,476,05,21,0,01,01,0,1,1,0,0
+32,486,05,21,0,01,01,0,1,1,0,0
+33,496,06,31,1,01,01,0,1,1,0,0
+34,506,06,31,0,01,01,0,1,1,0,0
+35,516,06,31,0,01,01,0,1,1,0,0
+36,526,07,0a,1,01,01,0,1,1,0,0
+37,536,07,0a,0,01,01,0,1,1,0,0
+38,546,07,0a,0,01,01,0,1,1,0,0
+39,556,08,32,1,01,01,0,1,1,0,0
+40,566,08,32,0,01,01,0,1,1,0,0
+41,576,08,32,0,01,01,0,1,1,0,0
+42,586,09,04,1,01,01,0,1,1,0,0
+43,596,04,04,0,01,01,0,1,1,0,0
+44,606,04,04,0,01,01,0,1,1,0,0
+45,616,05,21,1,01,01,0,1,1,0,0
+46,626,05,21,0,00,01,1,1,1,0,0
+47,636,05,21,0,00,01,1,1,1,0,0
+48,646,06,31,1,00,01,1,1,1,0,0
+49,656,06,31,0,00,01,1,1,1,0,0
+50,666,06,31,0,00,01,1,1,1,0,0
+51,676,07,0a,1,00,01,1,1,1,0,0
+52,686,0a,0a,0,00,01,1,1,1,0,0
+53,696,0a,0a,0,00,01,1,1,1,0,0
+54,706,0b,32,1,00,01,1,1,1,0,0
+55,716,0b,32,0,00,01,1,1,1,0,0
+56,726,0b,32,0,00,01,1,1,1,0,0
+57,736,0c,0d,1,00,01,1,1,1,0,0
+58,746,0c,0d,0,00,01,1,1,1,0,0
+59,756,0c,0d,0,00,01,1,1,1,0,0
+60,766,0d,ff,1,00,01,1,1,1,0,0
+61,776,0d,ff,0,00,01,1,1,0,1,0
+    </script>
+</body>
+</html>

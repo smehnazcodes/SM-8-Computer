@@ -1,0 +1,339 @@
+"use strict";
+
+const columns = "cycle,time_ns,pc,ir,fetch_valid,a,b,z,c,running,halted,illegal_opcode".split(",");
+const byteFields = ["pc", "ir", "a", "b"];
+const bitFields = ["fetch_valid", "z", "c", "running", "halted", "illegal_opcode"];
+const signals = ["fetch_valid", "z", "c", "running"];
+const fieldNames = {
+    time_ns: "Simulation time", pc: "PC", ir: "Instruction register", fetch_valid: "Fetch valid",
+    a: "Register A", b: "Register B", z: "Zero flag", c: "Carry flag", running: "Running",
+    halted: "Halted", illegal_opcode: "Illegal opcode",
+};
+const byId = (id) => document.getElementById(id);
+const canvas = byId("timeline");
+const context = canvas.getContext("2d");
+const scrubber = byId("scrubber");
+let rows = [];
+let selected = 0;
+let timer = null;
+let comparison = null;
+let differences = new Map();
+let firstDifferenceIndex = -1;
+
+function parseTrace(csv) {
+    const [header, ...lines] = csv.trim().split(/\r?\n/).filter((line) => line.trim());
+    if (header?.trim() !== columns.join(",")) {
+        throw new Error("Choose the trace.csv produced by the SM-8 runner.");
+    }
+    if (lines.length === 0) throw new Error("The trace has no clock cycles.");
+
+    let previousCycle = -1;
+    let previousTime = -1;
+    return lines.map((line, index) => {
+        const values = line.split(",").map((value) => value.trim().toLowerCase());
+        const row = Object.fromEntries(columns.map((name, field) => [name, values[field]]));
+        const cycle = Number(row.cycle);
+        const time = Number(row.time_ns);
+        if (values.length !== columns.length ||
+            !/^\d+$/.test(row.cycle) || !Number.isSafeInteger(cycle) || cycle <= previousCycle ||
+            !/^\d+$/.test(row.time_ns) || !Number.isSafeInteger(time) || time < previousTime ||
+            byteFields.some((name) => !/^[0-9a-fxz]{2}$/.test(row[name])) ||
+            bitFields.some((name) => !/^[01xz]$/.test(row[name]))) {
+            throw new Error(`Invalid trace values on data row ${index + 1}.`);
+        }
+        previousCycle = cycle;
+        previousTime = time;
+        row.cycle = cycle;
+        row.time_ns = time;
+        return row;
+    });
+}
+
+function stopPlayback() {
+    clearInterval(timer);
+    timer = null;
+}
+
+function selectCycle(index) {
+    stopPlayback();
+    selected = Math.max(0, Math.min(rows.length - 1, index));
+    render();
+}
+
+function showTrace(text, source) {
+    const loadedRows = parseTrace(text);
+    stopPlayback();
+    rows = loadedRows;
+    selected = 0;
+    byId("source").textContent = source;
+    byId("load-error").hidden = true;
+    scrubber.max = rows.length - 1;
+    compareTraces();
+    render();
+}
+
+function compareTraces() {
+    differences = new Map();
+    firstDifferenceIndex = -1;
+    byId("comparison").hidden = comparison === null;
+    if (!comparison) return;
+
+    const reference = new Map(rows.map((row) => [row.cycle, row]));
+    const compared = new Map(comparison.rows.map((row) => [row.cycle, row]));
+    const cycles = new Set([...reference.keys(), ...compared.keys()]);
+    let firstDifference = Infinity;
+    for (const cycle of cycles) {
+        const original = reference.get(cycle);
+        const alternate = compared.get(cycle);
+        const fields = original && alternate
+            ? Object.keys(fieldNames).filter((field) => original[field] !== alternate[field])
+            : [];
+        if (!original || !alternate || fields.length) {
+            differences.set(cycle, { original, alternate, fields });
+            firstDifference = Math.min(firstDifference, cycle);
+        }
+    }
+
+    const summary = byId("comparison-summary");
+    summary.dataset.different = String(differences.size > 0);
+    firstDifferenceIndex = rows.findIndex((row) => row.cycle === firstDifference);
+    byId("first-difference").hidden = firstDifferenceIndex < 0;
+    if (differences.size === 0) {
+        summary.textContent = `${comparison.name}: all ${cycles.size} cycle samples match.`;
+    } else {
+        const location = firstDifferenceIndex < 0 ? " (absent from the reference trace)" : "";
+        summary.textContent = `${comparison.name}: ${differences.size} of ${cycles.size} cycle samples differ. First difference: cycle ${firstDifference}${location}.`;
+    }
+}
+
+function renderComparison(row) {
+    if (!comparison) return;
+    const difference = differences.get(row.cycle);
+    const detail = byId("comparison-detail");
+    const values = byId("comparison-values");
+    values.hidden = !difference?.alternate;
+    if (!difference) {
+        detail.textContent = `Cycle ${row.cycle}: no differences.`;
+    } else if (!difference.alternate) {
+        detail.textContent = `Cycle ${row.cycle}: missing from the comparison trace.`;
+    } else {
+        detail.textContent = `Differences at cycle ${row.cycle}:`;
+        byId("difference-fields").replaceChildren(...difference.fields.map((field) => {
+            const tr = document.createElement("tr");
+            for (const label of [fieldNames[field], row[field], difference.alternate[field]]) {
+                tr.insertCell().textContent = label;
+            }
+            return tr;
+        }));
+    }
+}
+
+function showBits(field, value) {
+    const bits = Array.from(value, (digit) => {
+        if (digit === "x" || digit === "z") return digit.toUpperCase().repeat(4);
+        return Number.parseInt(digit, 16).toString(2).padStart(4, "0");
+    }).join("");
+    byId(field + "-bits").replaceChildren(...Array.from(bits, (bit) => {
+        const cell = document.createElement("span");
+        cell.textContent = bit;
+        cell.classList.toggle("on", bit === "1");
+        return cell;
+    }));
+}
+
+function nearbyWindow(limit) {
+    const length = Math.min(limit, rows.length);
+    return {
+        start: Math.max(0, Math.min(rows.length - length, selected - Math.floor(length / 2))),
+        length,
+    };
+}
+
+function renderTable() {
+    const { start, length } = nearbyWindow(7);
+    byId("cycles").replaceChildren(...rows.slice(start, start + length).map((row, offset) => {
+        const index = start + offset;
+        const tr = document.createElement("tr");
+        tr.classList.toggle("selected", index === selected);
+        const different = differences.has(row.cycle);
+        tr.classList.toggle("different", different);
+        const link = document.createElement("button");
+        link.type = "button";
+        link.textContent = row.cycle;
+        link.setAttribute("aria-label", `Go to cycle ${row.cycle}${different ? ", traces differ" : ""}`);
+        if (index === selected) link.setAttribute("aria-current", "true");
+        link.addEventListener("click", () => {
+            selectCycle(index);
+            byId("cycles").querySelector('[aria-current="true"]').focus();
+        });
+        tr.insertCell().append(link);
+        for (const field of ["pc", "ir", "a", "b", "z", "c", "fetch_valid"]) {
+            tr.insertCell().textContent = row[field].toUpperCase();
+        }
+        return tr;
+    }));
+}
+
+function timelineWindow() {
+    return nearbyWindow(Math.min(72, Math.max(12, Math.floor(canvas.clientWidth / 8))));
+}
+
+function renderTimeline() {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    const { start, length } = timelineWindow();
+    const cellWidth = width / length;
+    const visible = rows.slice(start, start + length);
+    const colors = getComputedStyle(canvas);
+    const amber = colors.getPropertyValue("--amber");
+    const mint = colors.getPropertyValue("--mint");
+    context.fillStyle = colors.getPropertyValue("--raised");
+    context.fillRect((selected - start) * cellWidth, 0, cellWidth, 116);
+    context.fillStyle = colors.getPropertyValue("--error");
+    visible.forEach((row, index) => {
+        if (differences.has(row.cycle)) context.fillRect(index * cellWidth, 0, cellWidth, 3);
+    });
+
+    signals.forEach((signal, track) => {
+        const top = track * 29;
+        context.strokeStyle = colors.getPropertyValue("--border");
+        context.beginPath();
+        context.moveTo(0, top + 28.5);
+        context.lineTo(width, top + 28.5);
+        context.stroke();
+
+        context.strokeStyle = track === 0 ? amber : mint;
+        context.lineWidth = 2;
+        context.beginPath();
+        visible.forEach((row, index) => {
+            const x = index * cellWidth;
+            const y = top + (row[signal] === "1" ? 7 : row[signal] === "0" ? 21 : 14);
+            if (index === 0) context.moveTo(x, y);
+            else context.lineTo(x, y);
+            context.lineTo(x + cellWidth, y);
+        });
+        context.stroke();
+        context.lineWidth = 1;
+    });
+
+    const cursor = (selected - start + .5) * cellWidth;
+    context.strokeStyle = amber;
+    context.beginPath();
+    context.moveTo(cursor, 0);
+    context.lineTo(cursor, 116);
+    context.stroke();
+    context.fillStyle = colors.getPropertyValue("--muted");
+    context.font = '11px Consolas, monospace';
+    context.textAlign = "left";
+    context.fillText(`Cycle ${visible[0].cycle}`, 0, 132);
+    context.textAlign = "right";
+    context.fillText(`Cycle ${visible.at(-1).cycle}`, width, 132);
+}
+
+function render() {
+    const row = rows[selected];
+    const previous = rows[selected - 1];
+    const status = row.illegal_opcode === "1" ? "fault"
+        : row.halted === "1" ? "halted" : row.running === "1" ? "running" : "idle";
+    byId("status").dataset.state = status;
+    byId("status").textContent = { fault: "Illegal opcode", halted: "Halted", running: "Running", idle: "Idle" }[status];
+    for (const field of [...byteFields, "z", "c"]) {
+        const value = row[field].toUpperCase();
+        const element = byId(field);
+        element.textContent = byteFields.includes(field) ? "0x" + value : value;
+        element.classList.toggle("changed", Boolean(previous && previous[field] !== row[field]));
+        element.dataset.value = row[field];
+    }
+    for (const field of ["pc", "a", "b"]) showBits(field, row[field]);
+    byId("ir-note").textContent = row.fetch_valid === "1" ? "Byte arrived this cycle" : "Latched byte";
+    byId("time-label").textContent = `${row.time_ns} ns · simulation time`;
+    byId("cycle-label").textContent = `Cycle ${row.cycle} / ${rows.at(-1).cycle}`;
+    scrubber.value = selected;
+    scrubber.setAttribute("aria-valuetext", `Cycle ${row.cycle}`);
+    byId("previous").disabled = selected === 0;
+    byId("next").disabled = selected === rows.length - 1;
+    byId("play").disabled = rows.length < 2;
+    byId("play").textContent = timer === null ? "Play" : "Pause";
+    renderTimeline();
+    renderTable();
+    renderComparison(row);
+}
+
+function showCountdown() {
+    cancelReferenceUpload();
+    showTrace(byId("countdown-trace").textContent, "countdown.asm · simulator trace");
+}
+
+byId("previous").addEventListener("click", () => selectCycle(selected - 1));
+byId("next").addEventListener("click", () => selectCycle(selected + 1));
+scrubber.addEventListener("input", () => selectCycle(Number(scrubber.value)));
+canvas.addEventListener("click", (event) => {
+    const { start, length } = timelineWindow();
+    const offset = Math.floor(event.offsetX * length / canvas.clientWidth);
+    selectCycle(start + Math.max(0, Math.min(length - 1, offset)));
+});
+byId("play").addEventListener("click", () => {
+    if (timer !== null) {
+        stopPlayback();
+    } else {
+        if (selected === rows.length - 1) selected = 0;
+        timer = setInterval(() => {
+            selected++;
+            if (selected === rows.length - 1) stopPlayback();
+            render();
+        }, 280);
+    }
+    render();
+});
+byId("sample").addEventListener("click", showCountdown);
+
+function bindTraceInput(id, useTrace) {
+    let revision = 0;
+    byId(id).addEventListener("change", async (event) => {
+        const input = event.currentTarget;
+        const file = input.files[0];
+        if (!file) return;
+        input.value = "";
+        const ticket = ++revision;
+        try {
+            const contents = await file.text();
+            if (ticket === revision) {
+                useTrace(contents, file.name);
+                byId("load-error").hidden = true;
+            }
+        } catch (error) {
+            if (ticket === revision) {
+                byId("load-error").textContent = `${file.name}: ${error.message}`;
+                byId("load-error").hidden = false;
+            }
+        }
+    });
+    return () => { revision++; };
+}
+
+const cancelReferenceUpload = bindTraceInput("trace-file", showTrace);
+const cancelComparisonUpload = bindTraceInput("comparison-file", (contents, name) => {
+    comparison = { rows: parseTrace(contents), name };
+    stopPlayback();
+    compareTraces();
+    render();
+});
+byId("first-difference").addEventListener("click", () => {
+    selectCycle(firstDifferenceIndex);
+});
+byId("clear-comparison").addEventListener("click", () => {
+    cancelComparisonUpload();
+    comparison = null;
+    byId("load-error").hidden = true;
+    compareTraces();
+    render();
+    byId("comparison-file").focus();
+});
+
+new ResizeObserver(renderTimeline).observe(canvas);
+showCountdown();
