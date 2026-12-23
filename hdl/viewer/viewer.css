@@ -82,6 +82,18 @@ dd.bits { display: flex; gap: 2px; font: .8rem/1.4 var(--mono); }
 .bits span.on { color: var(--mint); }
 
 .panel { margin-bottom: 16px; padding: 16px 20px; }
+.addition form { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 10px 0 6px; }
+.addition label { font-size: .87rem; color: var(--muted); }
+.addition input {
+    width: 74px;
+    padding: 6px 8px;
+    color: var(--text);
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-family: var(--mono);
+}
+.addition-step { margin-top: 10px; color: var(--mint); }
 .transport { margin: 14px 0 12px; flex-wrap: wrap; }
 .transport label { font: .85rem var(--mono); color: var(--muted); }
 .transport input { flex: 1; min-width: 120px; accent-color: var(--amber); }

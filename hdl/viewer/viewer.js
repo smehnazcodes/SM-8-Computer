@@ -19,6 +19,30 @@ let timer = null;
 let comparison = null;
 let differences = new Map();
 let firstDifferenceIndex = -1;
+let addition = null;
+
+const additionPhases = [
+    "The program is in RAM. The CPU is waiting to start.",
+    "Start: the controller requests the first instruction.",
+    "RAM reads the LDI A opcode at address 00.",
+    "The instruction register receives LDI A (10).",
+    "The controller decodes LDI A and requests its operand.",
+    "RAM reads the first number at address 01.",
+    "The first number arrives as an operand, not an opcode.",
+    "Register A captures the first number.",
+    "RAM reads the LDI B opcode at address 02.",
+    "The instruction register receives LDI B (11).",
+    "The controller decodes LDI B and requests its operand.",
+    "RAM reads the second number at address 03.",
+    "The second number arrives as an operand.",
+    "Register B captures the second number.",
+    "RAM reads the ADD opcode at address 04.",
+    "The instruction register receives ADD (20). The ALU adds A and B.",
+    "A captures the 8-bit result, and the status register captures Z and C.",
+    "RAM reads the HALT opcode at address 05.",
+    "The instruction register receives HALT (FF).",
+    "The controller halts. No more bytes are fetched.",
+];
 
 function parseTrace(csv) {
     const [header, ...lines] = csv.trim().split(/\r?\n/).filter((line) => line.trim());
@@ -61,15 +85,50 @@ function selectCycle(index) {
 }
 
 function showTrace(text, source) {
-    const loadedRows = parseTrace(text);
+    showRows(parseTrace(text), source);
+}
+
+function showRows(loadedRows, source, operands = null) {
     stopPlayback();
     rows = loadedRows;
     selected = 0;
+    addition = operands;
     byId("source").textContent = source;
     byId("load-error").hidden = true;
     scrubber.max = rows.length - 1;
     compareTraces();
     render();
+}
+
+function buildAdditionTrace(left, right) {
+    const hexByte = (value) => value.toString(16).padStart(2, "0");
+    const sum = left + right;
+    const lowByte = sum & 0xff;
+    // This fixed LDI A / LDI B / ADD / HALT program never branches, so
+    // operands change the data and flags, not the recorded RTL cycle timing.
+    return parseTrace(byId("addition-trace").textContent).map((row) => {
+        if (row.cycle >= 6 && row.cycle <= 8) row.ir = hexByte(left);
+        if (row.cycle >= 12 && row.cycle <= 14) row.ir = hexByte(right);
+        if (row.cycle >= 7) row.a = hexByte(row.cycle < 16 ? left : lowByte);
+        if (row.cycle >= 13) row.b = hexByte(right);
+        if (row.cycle >= 16) {
+            row.z = lowByte === 0 ? "1" : "0";
+            row.c = sum > 255 ? "1" : "0";
+        }
+        return row;
+    });
+}
+
+function renderAddition(row) {
+    const detail = byId("addition-step");
+    detail.hidden = addition === null;
+    if (!addition) return;
+
+    const { left, right } = addition;
+    const result = row.cycle >= 16
+        ? ` ${left} + ${right} = ${left + right}; A holds ${Number.parseInt(row.a, 16)}, Z=${row.z}, C=${row.c}.`
+        : "";
+    detail.textContent = `Cycle ${row.cycle}: ${additionPhases[row.cycle]}${result}`;
 }
 
 function compareTraces() {
@@ -262,6 +321,7 @@ function render() {
     renderTimeline();
     renderTable();
     renderComparison(row);
+    renderAddition(row);
 }
 
 function showCountdown() {
@@ -291,6 +351,13 @@ byId("play").addEventListener("click", () => {
     render();
 });
 byId("sample").addEventListener("click", showCountdown);
+byId("addition-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const left = byId("operand-a").valueAsNumber;
+    const right = byId("operand-b").valueAsNumber;
+    cancelReferenceUpload();
+    showRows(buildAdditionTrace(left, right), `${left} + ${right} · addition trace`, { left, right });
+});
 
 function bindTraceInput(id, useTrace) {
     let revision = 0;

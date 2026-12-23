@@ -31,6 +31,20 @@
         </section>
         <p id="load-error" class="error" role="alert" hidden></p>
 
+        <section class="panel addition" aria-labelledby="addition-title">
+            <h2 id="addition-title">Add two numbers</h2>
+            <form id="addition-form">
+                <label for="operand-a">First number (A)</label>
+                <input id="operand-a" type="number" min="0" max="255" step="1" value="2" required>
+                <span aria-hidden="true">+</span>
+                <label for="operand-b">Second number (B)</label>
+                <input id="operand-b" type="number" min="0" max="255" step="1" value="3" required>
+                <button class="primary" type="submit">Trace addition</button>
+            </form>
+            <p class="caption">Enter two bytes (0–255), then step through the loads, ADD, and HALT. Custom traces use a browser model checked against the SystemVerilog simulation.</p>
+            <p id="addition-step" class="addition-step" hidden></p>
+        </section>
+
         <dl class="machine-state">
             <div><dt>Program counter</dt><dd id="pc"></dd><dd id="pc-bits" class="bits" aria-hidden="true"></dd></div>
             <div><dt>Instruction register</dt><dd id="ir"></dd><dd id="ir-note" class="signal-note"></dd></div>
@@ -95,6 +109,29 @@
             </div>
         </section>
     </main>
+    <script id="addition-trace" type="text/plain">
+cycle,time_ns,pc,ir,fetch_valid,a,b,z,c,running,halted,illegal_opcode
+0,66,00,00,0,00,00,0,0,0,0,0
+1,76,00,00,0,00,00,0,0,1,0,0
+2,86,00,00,0,00,00,0,0,1,0,0
+3,96,01,10,1,00,00,0,0,1,0,0
+4,106,01,10,0,00,00,0,0,1,0,0
+5,116,01,10,0,00,00,0,0,1,0,0
+6,126,02,02,1,00,00,0,0,1,0,0
+7,136,02,02,0,02,00,0,0,1,0,0
+8,146,02,02,0,02,00,0,0,1,0,0
+9,156,03,11,1,02,00,0,0,1,0,0
+10,166,03,11,0,02,00,0,0,1,0,0
+11,176,03,11,0,02,00,0,0,1,0,0
+12,186,04,03,1,02,00,0,0,1,0,0
+13,196,04,03,0,02,03,0,0,1,0,0
+14,206,04,03,0,02,03,0,0,1,0,0
+15,216,05,20,1,02,03,0,0,1,0,0
+16,226,05,20,0,05,03,0,0,1,0,0
+17,236,05,20,0,05,03,0,0,1,0,0
+18,246,06,ff,1,05,03,0,0,1,0,0
+19,256,06,ff,0,05,03,0,0,0,1,0
+    </script>
     <script id="countdown-trace" type="text/plain">
 cycle,time_ns,pc,ir,fetch_valid,a,b,z,c,running,halted,illegal_opcode
 0,166,00,00,0,00,00,0,0,0,0,0

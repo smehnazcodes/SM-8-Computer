@@ -6,6 +6,8 @@ SM-8 is an 8-bit computer built bottom-up in SystemVerilog, from NAND gates to a
 
 **[Open the live execution demo](https://smehnazcodes.github.io/SM-8-Computer/)** and press **Play**. The browser replays a real SystemVerilog simulation of the [countdown program](hdl/programs/countdown.asm): the CPU loads A with 3, subtracts 1 each time through the loop, branches when the result reaches zero, and halts. Use the slider or **Next** to inspect one rising clock edge at a time.
 
+To try your own input, enter two numbers from 0 to 255 and click **Trace addition**. For `2 + 3`, watch A load `02`, B load `03`, and A capture `05` on cycle 16. Try `255 + 1` to see the 8-bit result wrap to zero with carry set. Custom additions use a browser model of the fixed `LDI A; LDI B; ADD; HALT` program, checked cycle-by-cycle against SystemVerilog; arbitrary assembly programs still run through the local simulator.
+
 **Cycle 16 — the first subtraction.** A changes from `03` to `02`. The zero flag is still clear, so the program will loop again.
 
 ![SM-8 at cycle 16, with A at 02, B at 01, and the zero flag clear](docs/countdown-running.png)
