@@ -1,20 +1,20 @@
 # SM-8 Computer
 
-SM-8 is an 8-bit computer built bottom-up in SystemVerilog, from NAND gates to a programmable CPU. It runs in simulation: no FPGA or physical hardware is required.
+SM-8 is a programmable 8-bit computer built from NAND gates up in SystemVerilog. It has 256 bytes of RAM, a 14-instruction ISA, and a custom assembler. You can enter two numbers in the browser and see exactly when the CPU loads the operands, adds them, and writes the result. No FPGA or physical hardware is required.
 
 ## See it in action
 
-**[Open the live execution demo](https://smehnazcodes.github.io/SM-8-Computer/)** and press **Play**. The browser replays a real SystemVerilog simulation of the [countdown program](hdl/programs/countdown.asm): the CPU loads A with 3, subtracts 1 each time through the loop, branches when the result reaches zero, and halts. Use the slider or **Next** to inspect one rising clock edge at a time.
+**[Try the live demo](https://smehnazcodes.github.io/SM-8-Computer/)**: enter `2` and `3`, select **Trace addition**, then press **Next** to step one clock cycle at a time or **Play** to watch the whole run. Try `255 + 1` to see the 8-bit result wrap to zero and set the carry flag.
 
-To try your own input, enter two numbers from 0 to 255 and click **Trace addition**. For `2 + 3`, watch A load `02`, B load `03`, and A capture `05` on cycle 16. Try `255 + 1` to see the 8-bit result wrap to zero with carry set. Custom additions use a browser model of the fixed `LDI A; LDI B; ADD; HALT` program, checked cycle-by-cycle against SystemVerilog; arbitrary assembly programs still run through the local simulator.
+**Cycle 15 — ADD is fetched.** The CPU has loaded A with `02` and B with `03`. The instruction register shows the ADD opcode (`20`).
 
-**Cycle 16 — the first subtraction.** A changes from `03` to `02`. The zero flag is still clear, so the program will loop again.
+![Before ADD writes back: register A is 02, register B is 03, and the instruction register is 20](docs/addition-before.png)
 
-![SM-8 at cycle 16, with A at 02, B at 01, and the zero flag clear](docs/countdown-running.png)
+**Cycle 16 — the sum is stored.** A changes to `05`, B stays at `03`, and both flags are clear.
 
-**Cycle 61 — the CPU stops.** A has reached `00`, the zero flag is set, and the instruction register holds the HALT opcode (`FF`).
+![After ADD writes back: register A is 05, register B is 03, and zero and carry are clear](docs/addition-after.png)
 
-![SM-8 halted at cycle 61, with A at 00 and the zero flag set](docs/countdown-halted.png)
+Custom additions use a browser model of the fixed four-instruction program, checked cycle by cycle against SystemVerilog. **Load countdown** replays a recorded SystemVerilog run; the local simulator runs arbitrary SM-8 assembly programs.
 
 ## Run it
 
